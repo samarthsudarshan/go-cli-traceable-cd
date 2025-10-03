@@ -1,6 +1,7 @@
 package pkg
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -429,4 +430,161 @@ func (c *HarnessClient) GetInstances(infrastructureID, orgIdentifier, projectIde
 	}
 
 	return instanceResponse.Data, nil
+}
+
+// ServiceMappingRequest represents a request for service mapping
+type ServiceMappingRequest struct {
+	Namespace   string `json:"namespace"`
+	ReleaseName string `json:"release_name"`
+}
+
+// ServiceMapping represents a service and its infrastructure mapping
+type ServiceMapping struct {
+	ServiceName       string `json:"serviceName"`
+	ServiceID         string `json:"serviceId"`
+	ApplicationName   string `json:"applicationName"`
+	ApplicationID     string `json:"applicationId"`
+	EnvironmentName   string `json:"environmentName"`
+	EnvironmentID     string `json:"environmentId"`
+	InfrastructureName string `json:"infrastructureName"`
+	InfrastructureID   string `json:"infrastructureId"`
+	Namespace         string `json:"namespace"`
+	ReleaseName       string `json:"releaseName"`
+	ClusterName       string `json:"clusterName"`
+	Region            string `json:"region"`
+	CloudProvider     string `json:"cloudProvider"`
+	DeploymentType    string `json:"deploymentType"`
+	LastDeployedAt    int64  `json:"lastDeployedAt"`
+	Status            string `json:"status"`
+	HealthStatus      string `json:"healthStatus"`
+	Replicas          int    `json:"replicas"`
+	AvailableReplicas int    `json:"availableReplicas"`
+}
+
+// ServiceMappingResponse represents the API response for service mappings
+type ServiceMappingResponse struct {
+	Status   string           `json:"status"`
+	Data     []ServiceMapping `json:"data"`
+	MetaData interface{}      `json:"metaData"`
+}
+
+// GetServiceMappings fetches service mappings for given namespaces and releases
+func (c *HarnessClient) GetServiceMappings(requests []ServiceMappingRequest) ([]ServiceMapping, error) {
+	// Build the URL
+	baseURL := fmt.Sprintf("%s/v1/kubernetes/releases/service-mapping", c.BaseURL)
+	
+	var req *http.Request
+	var err error
+	
+	if len(requests) > 0 {
+		// Marshal the request body
+		requestBody, err := json.Marshal(requests)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal request: %w", err)
+		}
+		
+		// Create the request with body
+		req, err = http.NewRequest("GET", baseURL, bytes.NewBuffer(requestBody))
+		if err != nil {
+			return nil, fmt.Errorf("failed to create request: %w", err)
+		}
+	} else {
+		// Create the request without body
+		req, err = http.NewRequest("GET", baseURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create request: %w", err)
+		}
+	}
+
+	// Add headers
+	req.Header.Set("x-api-key", c.APIKey)
+	req.Header.Set("Harness-Account", c.AccountID)
+	req.Header.Set("Content-Type", "application/json")
+
+	// Make the request
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read the response body
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check for non-200 status codes
+	if resp.StatusCode == http.StatusNotFound {
+		// 404 likely means no service mappings found, return empty slice
+		return []ServiceMapping{}, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Parse the response
+	var serviceMappingResponse ServiceMappingResponse
+	if err := json.Unmarshal(body, &serviceMappingResponse); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	// Check if the API returned an error status
+	if serviceMappingResponse.Status != "SUCCESS" && serviceMappingResponse.Status != "" {
+		return nil, fmt.Errorf("API returned error status: %s", serviceMappingResponse.Status)
+	}
+
+	return serviceMappingResponse.Data, nil
+}
+
+// GetAllServiceMappings fetches service mappings without any request data
+func (c *HarnessClient) GetAllServiceMappings() ([]ServiceMapping, error) {
+	// Build the URL
+	baseURL := fmt.Sprintf("%s/v1/kubernetes/releases/service-mapping", c.BaseURL)
+	
+	// Create the request without any body
+	req, err := http.NewRequest("GET", baseURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Add headers
+	req.Header.Set("x-api-key", c.APIKey)
+	req.Header.Set("Harness-Account", c.AccountID)
+	req.Header.Set("Content-Type", "application/json")
+
+	// Make the request
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read the response body
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check for non-200 status codes
+	if resp.StatusCode == http.StatusNotFound {
+		// 404 likely means no service mappings found, return empty slice
+		return []ServiceMapping{}, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Parse the response
+	var serviceMappingResponse ServiceMappingResponse
+	if err := json.Unmarshal(body, &serviceMappingResponse); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	// Check if the API returned an error status
+	if serviceMappingResponse.Status != "SUCCESS" && serviceMappingResponse.Status != "" {
+		return nil, fmt.Errorf("API returned error status: %s", serviceMappingResponse.Status)
+	}
+
+	return serviceMappingResponse.Data, nil
 }

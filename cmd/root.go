@@ -284,6 +284,20 @@ func showCategorizedEnvironments(cmd *cobra.Command, client *pkg.HarnessClient, 
 		return testInstanceFetch(client, testInfra, orgIdentifier, projectIdentifier)
 	}
 
+	// Check if we should test service mappings
+	testServices, _ := cmd.Flags().GetBool("test-services")
+	if testServices {
+		fmt.Printf("\n🧪 Testing service mappings fetch\n")
+		return testServiceMappings(client)
+	}
+
+	// Check if we should test active service instances for a specific environment
+	testActiveServices, _ := cmd.Flags().GetString("test-active-services")
+	if testActiveServices != "" {
+		fmt.Printf("\n🧪 Testing active service instances for environment: %s\n", testActiveServices)
+		return testActiveServiceInstances(client, testActiveServices, orgIdentifier, projectIdentifier)
+	}
+
 	// Prompt for environment selection
 	return promptForEnvironmentSelection(categorized, client, orgIdentifier, projectIdentifier)
 }
@@ -326,7 +340,7 @@ func testInfrastructureFetch(client *pkg.HarnessClient, envIdentifier, orgIdenti
 		}
 		
 		// Prompt for infrastructure selection to view instances
-		return promptForInfrastructureSelection(kubernetesInfras, client, orgIdentifier, projectIdentifier)
+		return promptForInfrastructureSelection(kubernetesInfras, client, envIdentifier, orgIdentifier, projectIdentifier)
 	}
 	
 	return nil
@@ -407,6 +421,154 @@ func testInstanceFetch(client *pkg.HarnessClient, infraIdentifier, orgIdentifier
 			}
 			fmt.Println()
 		}
+	}
+	
+	return nil
+}
+
+// testServiceMappings tests service mappings fetching
+func testServiceMappings(client *pkg.HarnessClient) error {
+	fmt.Println("Fetching service mappings...")
+	
+	serviceMappings, err := client.GetAllServiceMappings()
+	if err != nil {
+		return fmt.Errorf("failed to fetch service mappings: %w", err)
+	}
+	
+	if len(serviceMappings) == 0 {
+		fmt.Println("❌ No service mappings found")
+	} else {
+		fmt.Printf("\n🔗 Found %d service mapping(s):\n\n", len(serviceMappings))
+		
+		// Group services by infrastructure
+		infraToServices := make(map[string][]pkg.ServiceMapping)
+		for _, mapping := range serviceMappings {
+			infraKey := fmt.Sprintf("%s (%s)", mapping.InfrastructureName, mapping.InfrastructureID)
+			if infraKey == " ()" {
+				infraKey = "Unknown Infrastructure"
+			}
+			infraToServices[infraKey] = append(infraToServices[infraKey], mapping)
+		}
+		
+		// Display grouped by infrastructure
+		for infraName, services := range infraToServices {
+			fmt.Printf("🏗️  Infrastructure: %s\n", infraName)
+			for i, service := range services {
+				fmt.Printf("  %d. Service: %s", i+1, service.ServiceName)
+				if service.ServiceID != "" {
+					fmt.Printf(" (%s)", service.ServiceID)
+				}
+				fmt.Println()
+				
+				if service.ApplicationName != "" {
+					fmt.Printf("     Application: %s\n", service.ApplicationName)
+				}
+				if service.EnvironmentName != "" {
+					fmt.Printf("     Environment: %s\n", service.EnvironmentName)
+				}
+				if service.Namespace != "" {
+					fmt.Printf("     Namespace: %s\n", service.Namespace)
+				}
+				if service.ReleaseName != "" {
+					fmt.Printf("     Release: %s\n", service.ReleaseName)
+				}
+				if service.ClusterName != "" {
+					fmt.Printf("     Cluster: %s\n", service.ClusterName)
+				}
+				if service.Region != "" {
+					fmt.Printf("     Region: %s\n", service.Region)
+				}
+				if service.CloudProvider != "" {
+					fmt.Printf("     Cloud Provider: %s\n", service.CloudProvider)
+				}
+				if service.DeploymentType != "" {
+					fmt.Printf("     Deployment Type: %s\n", service.DeploymentType)
+				}
+				if service.Status != "" {
+					fmt.Printf("     Status: %s\n", service.Status)
+				}
+				if service.HealthStatus != "" {
+					fmt.Printf("     Health: %s\n", service.HealthStatus)
+				}
+				if service.Replicas > 0 {
+					fmt.Printf("     Replicas: %d/%d\n", service.AvailableReplicas, service.Replicas)
+				}
+				if service.LastDeployedAt > 0 {
+					fmt.Printf("     Last Deployed: %d\n", service.LastDeployedAt)
+				}
+				fmt.Println()
+			}
+			fmt.Println()
+		}
+		
+		// Summary
+		fmt.Printf("📊 Summary:\n")
+		fmt.Printf("- Total Services: %d\n", len(serviceMappings))
+		fmt.Printf("- Total Infrastructures: %d\n", len(infraToServices))
+	}
+	
+	return nil
+}
+
+// testActiveServiceInstances tests active service instances fetching for a specific environment
+func testActiveServiceInstances(client *pkg.HarnessClient, envIdentifier, orgIdentifier, projectIdentifier string) error {
+	fmt.Printf("Fetching active service instances for environment: %s\n", envIdentifier)
+	
+	serviceGroups, err := client.GetActiveServiceInstances(envIdentifier, orgIdentifier, projectIdentifier)
+	if err != nil {
+		return fmt.Errorf("failed to fetch active service instances: %w", err)
+	}
+	
+	if len(serviceGroups) == 0 {
+		fmt.Printf("❌ No active service instances found in environment '%s'\n", envIdentifier)
+	} else {
+		fmt.Printf("\n🚀 Found %d active service(s) in environment '%s':\n\n", len(serviceGroups), envIdentifier)
+		
+		totalInstances := 0
+		totalInfrastructures := make(map[string]bool)
+		
+		for i, serviceGroup := range serviceGroups {
+			fmt.Printf("=== Service %d ===\n", i+1)
+			fmt.Printf("Service: %s (%s)\n", serviceGroup.ServiceName, serviceGroup.ServiceId)
+			fmt.Printf("Last Deployed At: %d\n", serviceGroup.LastDeployedAt)
+			
+			// Display artifacts
+			for _, artifact := range serviceGroup.InstanceGroupedByArtifactList {
+				if artifact.Artifact != "" || artifact.ArtifactVersion != "" {
+					fmt.Printf("Artifact: %s", artifact.Artifact)
+					if artifact.ArtifactVersion != "" {
+						fmt.Printf(" (%s)", artifact.ArtifactVersion)
+					}
+					fmt.Println()
+				}
+				
+				// Display environments
+				for _, env := range artifact.InstanceGroupedByEnvironmentList {
+					fmt.Printf("Environment: %s (%s)\n", env.EnvName, env.EnvId)
+					
+					// Display infrastructures
+					for _, infra := range env.InstanceGroupedByInfraList {
+						fmt.Printf("  Infrastructure: %s (%s)\n", infra.InfraName, infra.InfraIdentifier)
+						totalInfrastructures[infra.InfraIdentifier] = true
+						
+						// Display pipeline executions
+						for _, pipeline := range infra.InstanceGroupedByPipelineExecutionList {
+							fmt.Printf("    Pipeline: %s (%s)\n", pipeline.LastPipelineExecutionName, pipeline.LastPipelineExecutionId)
+							fmt.Printf("    Instance Count: %d\n", pipeline.Count)
+							fmt.Printf("    Last Deployed: %d\n", pipeline.LastDeployedAt)
+							totalInstances += pipeline.Count
+						}
+					}
+				}
+			}
+			fmt.Println()
+		}
+		
+		// Summary
+		fmt.Printf("📊 Summary:\n")
+		fmt.Printf("- Total Active Services: %d\n", len(serviceGroups))
+		fmt.Printf("- Total Infrastructures: %d\n", len(totalInfrastructures))
+		fmt.Printf("- Total Instances: %d\n", totalInstances)
 	}
 	
 	return nil
@@ -533,14 +695,14 @@ func promptForEnvironmentSelection(categorized *pkg.CategorizedEnvironments, cli
 		}
 		
 		// Prompt for infrastructure selection to view instances
-		return promptForInfrastructureSelection(kubernetesInfras, client, orgIdentifier, projectIdentifier)
+		return promptForInfrastructureSelection(kubernetesInfras, client, selectedEnv.env.Identifier, orgIdentifier, projectIdentifier)
 	}
 	
 	return nil
 }
 
 // promptForInfrastructureSelection allows user to select an infrastructure and view its instances
-func promptForInfrastructureSelection(infrastructures []pkg.Infrastructure, client *pkg.HarnessClient, orgIdentifier, projectIdentifier string) error {
+func promptForInfrastructureSelection(infrastructures []pkg.Infrastructure, client *pkg.HarnessClient, environmentIdentifier, orgIdentifier, projectIdentifier string) error {
 	if len(infrastructures) == 0 {
 		fmt.Println("No infrastructures available for selection.")
 		return nil
@@ -575,81 +737,88 @@ func promptForInfrastructureSelection(infrastructures []pkg.Infrastructure, clie
 	// Get selected infrastructure
 	selectedInfra := infrastructures[selectedIndex]
 	fmt.Printf("\n🔍 Selected Infrastructure: %s (%s)\n", selectedInfra.Name, selectedInfra.Identifier)
-	fmt.Println("Fetching instances...")
 	
-	// Fetch instances for the selected infrastructure
-	instances, err := client.GetInstances(selectedInfra.Identifier, orgIdentifier, projectIdentifier)
+	// First, get active service instances for the environment to map services to infrastructures
+	fmt.Println("Fetching active services for environment...")
+	serviceGroups, err := client.GetActiveServiceInstances(environmentIdentifier, orgIdentifier, projectIdentifier)
 	if err != nil {
-		return fmt.Errorf("failed to fetch instances: %w", err)
+		fmt.Printf("Warning: Could not fetch active services: %v\n", err)
+		serviceGroups = []pkg.ServiceGroup{} // Continue with empty list
 	}
 	
-	// Display instances
-	if len(instances) == 0 {
-		fmt.Printf("\n❌ No instances found in infrastructure '%s'\n", selectedInfra.Name)
+	// Filter services that belong to the selected infrastructure
+	var servicesInInfra []pkg.ServiceGroup
+	for _, serviceGroup := range serviceGroups {
+		// Check if this service group has deployments in the selected infrastructure
+		hasInfra := false
+		for _, artifact := range serviceGroup.InstanceGroupedByArtifactList {
+			for _, env := range artifact.InstanceGroupedByEnvironmentList {
+				for _, infra := range env.InstanceGroupedByInfraList {
+					if infra.InfraIdentifier == selectedInfra.Identifier {
+						hasInfra = true
+						break
+					}
+				}
+				if hasInfra {
+					break
+				}
+			}
+			if hasInfra {
+				break
+			}
+		}
+		if hasInfra {
+			servicesInInfra = append(servicesInInfra, serviceGroup)
+		}
+	}
+	
+	// Display services in the selected infrastructure
+	if len(servicesInInfra) == 0 {
+		fmt.Printf("\n❌ No active services found in infrastructure '%s'\n", selectedInfra.Name)
 	} else {
-		fmt.Printf("\n🚀 Found %d instance(s) in infrastructure '%s':\n\n", len(instances), selectedInfra.Name)
-		for i, instance := range instances {
-			fmt.Printf("=== Instance %d ===\n", i+1)
-			fmt.Printf("ID: %s\n", instance.ID)
-			if instance.Name != "" {
-				fmt.Printf("Name: %s\n", instance.Name)
-			}
-			if instance.Type != "" {
-				fmt.Printf("Type: %s\n", instance.Type)
-			}
-			if instance.Status != "" {
-				fmt.Printf("Status: %s\n", instance.Status)
-			}
-			if instance.HealthStatus != "" {
-				fmt.Printf("Health Status: %s\n", instance.HealthStatus)
-			}
-			if instance.ServiceName != "" {
-				fmt.Printf("Service: %s\n", instance.ServiceName)
-			}
-			if instance.ApplicationName != "" {
-				fmt.Printf("Application: %s\n", instance.ApplicationName)
-			}
-			if instance.EnvironmentName != "" {
-				fmt.Printf("Environment: %s (%s)\n", instance.EnvironmentName, instance.EnvironmentType)
-			}
-			if instance.PodName != "" {
-				fmt.Printf("Pod Name: %s\n", instance.PodName)
-			}
-			if instance.Namespace != "" {
-				fmt.Printf("Namespace: %s\n", instance.Namespace)
-			}
-			if instance.ContainerID != "" {
-				fmt.Printf("Container ID: %s\n", instance.ContainerID)
-			}
-			if instance.HostName != "" {
-				fmt.Printf("Host Name: %s\n", instance.HostName)
-			}
-			if instance.PublicDNS != "" {
-				fmt.Printf("Public DNS: %s\n", instance.PublicDNS)
-			}
-			if instance.PrivateDNS != "" {
-				fmt.Printf("Private DNS: %s\n", instance.PrivateDNS)
-			}
-			if instance.ArtifactName != "" {
-				fmt.Printf("Artifact: %s (%s) - %s\n", instance.ArtifactName, instance.ArtifactType, instance.ArtifactVersion)
-			}
-			if instance.LastDeployedBy != "" {
-				fmt.Printf("Last Deployed By: %s\n", instance.LastDeployedBy)
-			}
-			if instance.LastPipelineExecution != "" {
-				fmt.Printf("Last Pipeline Execution: %s\n", instance.LastPipelineExecution)
-			}
-			if len(instance.Tags) > 0 {
-				fmt.Printf("Tags: %v\n", instance.Tags)
-			}
-			if instance.LastDeployedAt > 0 {
-				fmt.Printf("Last Deployed At: %d\n", instance.LastDeployedAt)
-			}
-			if instance.CreatedAt > 0 {
-				fmt.Printf("Created At: %d\n", instance.CreatedAt)
+		fmt.Printf("\n🚀 Found %d active service(s) in infrastructure '%s':\n\n", len(servicesInInfra), selectedInfra.Name)
+		
+		totalInstances := 0
+		
+		for i, serviceGroup := range servicesInInfra {
+			fmt.Printf("=== Service %d ===\n", i+1)
+			fmt.Printf("Service: %s (%s)\n", serviceGroup.ServiceName, serviceGroup.ServiceId)
+			fmt.Printf("Last Deployed At: %d\n", serviceGroup.LastDeployedAt)
+			
+			// Display artifacts and their details for this infrastructure
+			for _, artifact := range serviceGroup.InstanceGroupedByArtifactList {
+				if artifact.Artifact != "" || artifact.ArtifactVersion != "" {
+					fmt.Printf("Artifact: %s", artifact.Artifact)
+					if artifact.ArtifactVersion != "" {
+						fmt.Printf(" (%s)", artifact.ArtifactVersion)
+					}
+					fmt.Println()
+				}
+				
+				// Display environments and infrastructures
+				for _, env := range artifact.InstanceGroupedByEnvironmentList {
+					for _, infra := range env.InstanceGroupedByInfraList {
+						if infra.InfraIdentifier == selectedInfra.Identifier {
+							fmt.Printf("Infrastructure: %s (%s)\n", infra.InfraName, infra.InfraIdentifier)
+							
+							// Display pipeline executions for this infrastructure
+							for _, pipeline := range infra.InstanceGroupedByPipelineExecutionList {
+								fmt.Printf("  Pipeline: %s (%s)\n", pipeline.LastPipelineExecutionName, pipeline.LastPipelineExecutionId)
+								fmt.Printf("  Instance Count: %d\n", pipeline.Count)
+								fmt.Printf("  Last Deployed: %d\n", pipeline.LastDeployedAt)
+								totalInstances += pipeline.Count
+							}
+						}
+					}
+				}
 			}
 			fmt.Println()
 		}
+		
+		// Summary
+		fmt.Printf("📊 Summary for Infrastructure '%s':\n", selectedInfra.Name)
+		fmt.Printf("- Active Services: %d\n", len(servicesInInfra))
+		fmt.Printf("- Total Instances: %d\n", totalInstances)
 	}
 	
 	return nil
@@ -717,6 +886,18 @@ func init() {
 		"test-infra",
 		"",
 		"Test instance fetching for a specific infrastructure identifier",
+	)
+
+	rootCmd.Flags().Bool(
+		"test-services",
+		false,
+		"Test service mappings fetch for the account",
+	)
+
+	rootCmd.Flags().String(
+		"test-active-services",
+		"",
+		"Test active service instances fetch for a specific environment identifier",
 	)
 }
 
