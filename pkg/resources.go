@@ -122,7 +122,7 @@ func (c *HarnessClient) GetEnvironments(orgIdentifier, projectIdentifier string)
 	q.Set("page", "0")
 	q.Set("size", "100")
 	q.Set("accountIdentifier", c.AccountID)
-	
+
 	// Only add org and project identifiers if they are provided
 	if orgIdentifier != "" {
 		q.Set("orgIdentifier", orgIdentifier)
@@ -130,7 +130,7 @@ func (c *HarnessClient) GetEnvironments(orgIdentifier, projectIdentifier string)
 	if projectIdentifier != "" {
 		q.Set("projectIdentifier", projectIdentifier)
 	}
-	
+
 	u.RawQuery = q.Encode()
 
 	// Create the request
@@ -184,14 +184,14 @@ func (c *HarnessClient) GetEnvironments(orgIdentifier, projectIdentifier string)
 // GetCategorizedEnvironments fetches environments at all scope levels for comparison
 func (c *HarnessClient) GetCategorizedEnvironments(orgIdentifier, projectIdentifier string) (*CategorizedEnvironments, error) {
 	result := &CategorizedEnvironments{}
-	
+
 	// Fetch account-level environments
 	accountEnvs, err := c.GetEnvironments("", "")
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch account environments: %w", err)
 	}
 	result.Account = accountEnvs
-	
+
 	// Fetch organization-level environments
 	if orgIdentifier != "" {
 		orgEnvs, err := c.GetEnvironments(orgIdentifier, "")
@@ -200,7 +200,7 @@ func (c *HarnessClient) GetCategorizedEnvironments(orgIdentifier, projectIdentif
 		}
 		result.Organization = orgEnvs
 	}
-	
+
 	// Fetch project-level environments
 	if projectIdentifier != "" && orgIdentifier != "" {
 		projectEnvs, err := c.GetEnvironments(orgIdentifier, projectIdentifier)
@@ -209,7 +209,7 @@ func (c *HarnessClient) GetCategorizedEnvironments(orgIdentifier, projectIdentif
 		}
 		result.Project = projectEnvs
 	}
-	
+
 	return result, nil
 }
 
@@ -228,7 +228,7 @@ func (c *HarnessClient) GetInfrastructures(environmentIdentifier, orgIdentifier,
 	q.Set("size", "100")
 	q.Set("accountIdentifier", c.AccountID)
 	q.Set("environmentIdentifier", environmentIdentifier)
-	
+
 	// Only add org and project identifiers if they are provided
 	if orgIdentifier != "" {
 		q.Set("orgIdentifier", orgIdentifier)
@@ -236,7 +236,7 @@ func (c *HarnessClient) GetInfrastructures(environmentIdentifier, orgIdentifier,
 	if projectIdentifier != "" {
 		q.Set("projectIdentifier", projectIdentifier)
 	}
-	
+
 	u.RawQuery = q.Encode()
 
 	// Create the request
@@ -291,12 +291,12 @@ func (c *HarnessClient) GetInfrastructures(environmentIdentifier, orgIdentifier,
 func IsKubernetesInfrastructure(infraType string) bool {
 	kubernetesTypes := []string{
 		"KubernetesDirect",
-		"KubernetesGcp", 
+		"KubernetesGcp",
 		"KubernetesAzure",
 		"KubernetesAws",
 		"KubernetesRancher",
 	}
-	
+
 	for _, kType := range kubernetesTypes {
 		if infraType == kType {
 			return true
@@ -374,7 +374,7 @@ func (c *HarnessClient) GetInstances(infrastructureID, orgIdentifier, projectIde
 	q.Set("offset", "0")
 	q.Set("limit", "100")
 	q.Set("desc", "true")
-	
+
 	// Only add org and project identifiers if they are provided
 	if orgIdentifier != "" {
 		q.Set("orgIdentifier", orgIdentifier)
@@ -382,7 +382,7 @@ func (c *HarnessClient) GetInstances(infrastructureID, orgIdentifier, projectIde
 	if projectIdentifier != "" {
 		q.Set("projectIdentifier", projectIdentifier)
 	}
-	
+
 	u.RawQuery = q.Encode()
 
 	// Create the request
@@ -440,25 +440,25 @@ type ServiceMappingRequest struct {
 
 // ServiceMapping represents a service and its infrastructure mapping
 type ServiceMapping struct {
-	ServiceName       string `json:"serviceName"`
-	ServiceID         string `json:"serviceId"`
-	ApplicationName   string `json:"applicationName"`
-	ApplicationID     string `json:"applicationId"`
-	EnvironmentName   string `json:"environmentName"`
-	EnvironmentID     string `json:"environmentId"`
+	ServiceName        string `json:"serviceName"`
+	ServiceID          string `json:"serviceId"`
+	ApplicationName    string `json:"applicationName"`
+	ApplicationID      string `json:"applicationId"`
+	EnvironmentName    string `json:"environmentName"`
+	EnvironmentID      string `json:"environmentId"`
 	InfrastructureName string `json:"infrastructureName"`
 	InfrastructureID   string `json:"infrastructureId"`
-	Namespace         string `json:"namespace"`
-	ReleaseName       string `json:"releaseName"`
-	ClusterName       string `json:"clusterName"`
-	Region            string `json:"region"`
-	CloudProvider     string `json:"cloudProvider"`
-	DeploymentType    string `json:"deploymentType"`
-	LastDeployedAt    int64  `json:"lastDeployedAt"`
-	Status            string `json:"status"`
-	HealthStatus      string `json:"healthStatus"`
-	Replicas          int    `json:"replicas"`
-	AvailableReplicas int    `json:"availableReplicas"`
+	Namespace          string `json:"namespace"`
+	ReleaseName        string `json:"releaseName"`
+	ClusterName        string `json:"clusterName"`
+	Region             string `json:"region"`
+	CloudProvider      string `json:"cloudProvider"`
+	DeploymentType     string `json:"deploymentType"`
+	LastDeployedAt     int64  `json:"lastDeployedAt"`
+	Status             string `json:"status"`
+	HealthStatus       string `json:"healthStatus"`
+	Replicas           int    `json:"replicas"`
+	AvailableReplicas  int    `json:"availableReplicas"`
 }
 
 // ServiceMappingResponse represents the API response for service mappings
@@ -472,17 +472,17 @@ type ServiceMappingResponse struct {
 func (c *HarnessClient) GetServiceMappings(requests []ServiceMappingRequest) ([]ServiceMapping, error) {
 	// Build the URL
 	baseURL := fmt.Sprintf("%s/v1/kubernetes/releases/service-mapping", c.BaseURL)
-	
+
 	var req *http.Request
 	var err error
-	
+
 	if len(requests) > 0 {
 		// Marshal the request body
 		requestBody, err := json.Marshal(requests)
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal request: %w", err)
 		}
-		
+
 		// Create the request with body
 		req, err = http.NewRequest("GET", baseURL, bytes.NewBuffer(requestBody))
 		if err != nil {
@@ -541,7 +541,7 @@ func (c *HarnessClient) GetServiceMappings(requests []ServiceMappingRequest) ([]
 func (c *HarnessClient) GetAllServiceMappings() ([]ServiceMapping, error) {
 	// Build the URL
 	baseURL := fmt.Sprintf("%s/v1/kubernetes/releases/service-mapping", c.BaseURL)
-	
+
 	// Create the request without any body
 	req, err := http.NewRequest("GET", baseURL, nil)
 	if err != nil {
@@ -587,4 +587,149 @@ func (c *HarnessClient) GetAllServiceMappings() ([]ServiceMapping, error) {
 	}
 
 	return serviceMappingResponse.Data, nil
+}
+
+// Service represents a Harness service
+type Service struct {
+	Identifier        string            `json:"identifier"`
+	Name              string            `json:"name"`
+	Description       string            `json:"description"`
+	Tags              map[string]string `json:"tags"`
+	OrgIdentifier     string            `json:"orgIdentifier"`
+	ProjectIdentifier string            `json:"projectIdentifier"`
+	AccountID         string            `json:"accountId"`
+}
+
+// CategorizedServices holds services organized by scope
+type CategorizedServices struct {
+	Account      []Service
+	Organization []Service
+	Project      []Service
+}
+
+// ServiceWrapper wraps the service data as returned by the API
+type ServiceWrapper struct {
+	Service   Service `json:"service"`
+	CreatedAt int64   `json:"createdAt"`
+}
+
+// ServiceResponse represents the API response for services
+type ServiceResponse struct {
+	Status string `json:"status"`
+	Data   struct {
+		Content       []ServiceWrapper `json:"content"`
+		PageIndex     int              `json:"pageIndex"`
+		PageSize      int              `json:"pageSize"`
+		TotalItems    int              `json:"totalItems"`
+		TotalPages    int              `json:"totalPages"`
+		PageItemCount int              `json:"pageItemCount"`
+		Empty         bool             `json:"empty"`
+	} `json:"data"`
+	MetaData      interface{} `json:"metaData"`
+	CorrelationId string      `json:"correlationId"`
+}
+
+// GetServices fetches services from Harness
+func (c *HarnessClient) GetServices(orgIdentifier, projectIdentifier string) ([]Service, error) {
+	// Build the URL with query parameters
+	baseURL := fmt.Sprintf("%s/ng/api/servicesV2", c.BaseURL)
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse URL: %w", err)
+	}
+
+	// Add query parameters
+	q := u.Query()
+	q.Set("page", "0")
+	q.Set("size", "100")
+	q.Set("accountIdentifier", c.AccountID)
+
+	// Only add org and project identifiers if they are provided
+	if orgIdentifier != "" {
+		q.Set("orgIdentifier", orgIdentifier)
+	}
+	if projectIdentifier != "" {
+		q.Set("projectIdentifier", projectIdentifier)
+	}
+
+	u.RawQuery = q.Encode()
+
+	// Create the request
+	req, err := http.NewRequest("GET", u.String(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	// Add headers
+	req.Header.Set("x-api-key", c.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	// Make the request
+	resp, err := c.Client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to make request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Read the response body
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	// Check for non-200 status codes
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("API request failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Parse the response
+	var serviceResponse ServiceResponse
+	if err := json.Unmarshal(body, &serviceResponse); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	// Check if the API returned an error status
+	if serviceResponse.Status != "SUCCESS" {
+		return nil, fmt.Errorf("API returned error status: %s", serviceResponse.Status)
+	}
+
+	// Extract services from wrappers
+	services := make([]Service, len(serviceResponse.Data.Content))
+	for i, wrapper := range serviceResponse.Data.Content {
+		services[i] = wrapper.Service
+	}
+
+	return services, nil
+}
+
+// GetCategorizedServices fetches services at all scope levels for comparison
+func (c *HarnessClient) GetCategorizedServices(orgIdentifier, projectIdentifier string) (*CategorizedServices, error) {
+	result := &CategorizedServices{}
+
+	// Fetch account-level services
+	accountServices, err := c.GetServices("", "")
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch account services: %w", err)
+	}
+	result.Account = accountServices
+
+	// Fetch organization-level services
+	if orgIdentifier != "" {
+		orgServices, err := c.GetServices(orgIdentifier, "")
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch organization services: %w", err)
+		}
+		result.Organization = orgServices
+	}
+
+	// Fetch project-level services
+	if projectIdentifier != "" && orgIdentifier != "" {
+		projectServices, err := c.GetServices(orgIdentifier, projectIdentifier)
+		if err != nil {
+			return nil, fmt.Errorf("failed to fetch project services: %w", err)
+		}
+		result.Project = projectServices
+	}
+
+	return result, nil
 }

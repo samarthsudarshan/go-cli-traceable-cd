@@ -21,8 +21,14 @@ var cfgFile string
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
 	Use:   "protect",
-	Short: "CLI tool for Harness authentication",
-	Long: `A CLI tool that fetches environments from Harness using your PAT token.
+	Short: "CLI tool for Harness resource management",
+	Long: `A CLI tool for navigating and managing Harness resources hierarchically.
+
+Available Commands:
+- navigate: Interactive hierarchical navigation through environments -> infrastructures -> services
+- list-envs: List environments at the specified scope
+- list-infras: List infrastructures for a specific environment
+- list-services: List services at the specified scope
 
 You can provide the token via the --token flag or you will be prompted to enter it securely.
 
@@ -296,6 +302,20 @@ func showCategorizedEnvironments(cmd *cobra.Command, client *pkg.HarnessClient, 
 	if testActiveServices != "" {
 		fmt.Printf("\n🧪 Testing active service instances for environment: %s\n", testActiveServices)
 		return testActiveServiceInstances(client, testActiveServices, orgIdentifier, projectIdentifier)
+	}
+
+	// Check if we should show categorized services
+	showServices, _ := cmd.Flags().GetBool("show-services")
+	if showServices {
+		fmt.Printf("\n📋 Showing services at all scope levels\n")
+		return showCategorizedServices(client, orgIdentifier, projectIdentifier)
+	}
+
+	// Check if we should show all resources (environments, infrastructures, services)
+	showAllResourcesFlag, _ := cmd.Flags().GetBool("show-all-resources")
+	if showAllResourcesFlag {
+		fmt.Printf("\n🌐 Showing all resources at all scope levels\n")
+		return showAllResourcesFunc(client, orgIdentifier, projectIdentifier)
 	}
 
 	// Prompt for environment selection
@@ -824,6 +844,140 @@ func promptForInfrastructureSelection(infrastructures []pkg.Infrastructure, clie
 	return nil
 }
 
+// showCategorizedServices displays services categorized by scope
+func showCategorizedServices(client *pkg.HarnessClient, orgIdentifier, projectIdentifier string) error {
+	fmt.Println("Fetching services at all scope levels...")
+	
+	categorized, err := client.GetCategorizedServices(orgIdentifier, projectIdentifier)
+	if err != nil {
+		return fmt.Errorf("failed to fetch categorized services: %w", err)
+	}
+
+	// Display categorized services
+	fmt.Printf("\n=== SERVICE OVERVIEW ===\n\n")
+	
+	// Account level
+	fmt.Printf("📊 ACCOUNT LEVEL (%d services):\n", len(categorized.Account))
+	if len(categorized.Account) > 0 {
+		for i, service := range categorized.Account {
+			fmt.Printf("  %d. %s (%s)\n", i+1, service.Name, service.Identifier)
+			if service.Description != "" {
+				fmt.Printf("     Description: %s\n", service.Description)
+			}
+		}
+	} else {
+		fmt.Println("  No services found")
+	}
+	fmt.Println()
+	
+	// Organization level
+	if orgIdentifier != "" {
+		fmt.Printf("🏢 ORGANIZATION LEVEL - %s (%d services):\n", orgIdentifier, len(categorized.Organization))
+		if len(categorized.Organization) > 0 {
+			for i, service := range categorized.Organization {
+				fmt.Printf("  %d. %s (%s)\n", i+1, service.Name, service.Identifier)
+				if service.Description != "" {
+					fmt.Printf("     Description: %s\n", service.Description)
+				}
+			}
+		} else {
+			fmt.Println("  No services found")
+		}
+		fmt.Println()
+	}
+	
+	// Project level
+	if projectIdentifier != "" && orgIdentifier != "" {
+		fmt.Printf("📁 PROJECT LEVEL - %s/%s (%d services):\n", orgIdentifier, projectIdentifier, len(categorized.Project))
+		if len(categorized.Project) > 0 {
+			for i, service := range categorized.Project {
+				fmt.Printf("  %d. %s (%s)\n", i+1, service.Name, service.Identifier)
+				if service.Description != "" {
+					fmt.Printf("     Description: %s\n", service.Description)
+				}
+			}
+		} else {
+			fmt.Println("  No services found")
+		}
+		fmt.Println()
+	}
+
+	// Show summary
+	totalServices := len(categorized.Account) + len(categorized.Organization) + len(categorized.Project)
+	fmt.Printf("=== SUMMARY ===\n")
+	fmt.Printf("Total services across all scopes: %d\n", totalServices)
+	fmt.Printf("- Account level: %d\n", len(categorized.Account))
+	if orgIdentifier != "" {
+		fmt.Printf("- Organization level: %d\n", len(categorized.Organization))
+	}
+	if projectIdentifier != "" && orgIdentifier != "" {
+		fmt.Printf("- Project level: %d\n", len(categorized.Project))
+	}
+	fmt.Println()
+
+	return nil
+}
+
+// showAllResourcesFunc displays environments, infrastructures, and services at all scope levels
+func showAllResourcesFunc(client *pkg.HarnessClient, orgIdentifier, projectIdentifier string) error {
+	fmt.Println("Fetching all resources (environments, infrastructures, services) at all scope levels...")
+	
+	// Fetch environments
+	envCategorized, err := client.GetCategorizedEnvironments(orgIdentifier, projectIdentifier)
+	if err != nil {
+		return fmt.Errorf("failed to fetch categorized environments: %w", err)
+	}
+
+	// Fetch services
+	serviceCategorized, err := client.GetCategorizedServices(orgIdentifier, projectIdentifier)
+	if err != nil {
+		return fmt.Errorf("failed to fetch categorized services: %w", err)
+	}
+
+	// Display comprehensive overview
+	fmt.Printf("\n=== COMPREHENSIVE RESOURCE OVERVIEW ===\n\n")
+	
+	// Account level resources
+	fmt.Printf("📊 ACCOUNT LEVEL RESOURCES:\n")
+	fmt.Printf("  Environments: %d\n", len(envCategorized.Account))
+	fmt.Printf("  Services: %d\n", len(serviceCategorized.Account))
+	fmt.Println()
+	
+	// Organization level resources
+	if orgIdentifier != "" {
+		fmt.Printf("🏢 ORGANIZATION LEVEL RESOURCES - %s:\n", orgIdentifier)
+		fmt.Printf("  Environments: %d\n", len(envCategorized.Organization))
+		fmt.Printf("  Services: %d\n", len(serviceCategorized.Organization))
+		fmt.Println()
+	}
+	
+	// Project level resources
+	if projectIdentifier != "" && orgIdentifier != "" {
+		fmt.Printf("📁 PROJECT LEVEL RESOURCES - %s/%s:\n", orgIdentifier, projectIdentifier)
+		fmt.Printf("  Environments: %d\n", len(envCategorized.Project))
+		fmt.Printf("  Services: %d\n", len(serviceCategorized.Project))
+		fmt.Println()
+	}
+
+	// Final summary
+	totalEnvs := len(envCategorized.Account) + len(envCategorized.Organization) + len(envCategorized.Project)
+	totalServices := len(serviceCategorized.Account) + len(serviceCategorized.Organization) + len(serviceCategorized.Project)
+	
+	fmt.Printf("=== FINAL SUMMARY ===\n")
+	fmt.Printf("Total Environments: %d\n", totalEnvs)
+	fmt.Printf("Total Services: %d\n", totalServices)
+	fmt.Printf("\nScope Distribution:\n")
+	fmt.Printf("- Account: %d environments, %d services\n", len(envCategorized.Account), len(serviceCategorized.Account))
+	if orgIdentifier != "" {
+		fmt.Printf("- Organization: %d environments, %d services\n", len(envCategorized.Organization), len(serviceCategorized.Organization))
+	}
+	if projectIdentifier != "" && orgIdentifier != "" {
+		fmt.Printf("- Project: %d environments, %d services\n", len(envCategorized.Project), len(serviceCategorized.Project))
+	}
+
+	return nil
+}
+
 // Execute runs the root command
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
@@ -898,6 +1052,18 @@ func init() {
 		"test-active-services",
 		"",
 		"Test active service instances fetch for a specific environment identifier",
+	)
+
+	rootCmd.Flags().Bool(
+		"show-services",
+		false,
+		"Show services at all scope levels (account, org, project)",
+	)
+
+	rootCmd.Flags().Bool(
+		"show-all-resources",
+		false,
+		"Show all resources (environments, infrastructures, services) at all scope levels",
 	)
 }
 
