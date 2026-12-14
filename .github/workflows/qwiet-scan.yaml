@@ -1,0 +1,25 @@
+name: Security Scan
+on:
+  workflow_dispatch:
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: <default-branch>
+
+      - name: Harness Code SAST
+        id: sto-shiftleftsast-sast
+        uses: harness/github-actions/security-scan@2.0.0
+        with:
+          harness-domain: https://app.harness.io
+          harness-org-id: default
+          harness-project-id: samplayground
+          harness-token: ${{ secrets.HARNESS_TOKEN }}
+          scan-config: sast
+          scan-mode: orchestration
+          scanner: harnesssast
+          target-type: repository
+
