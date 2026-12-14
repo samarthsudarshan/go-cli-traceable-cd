@@ -8,7 +8,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
-          ref: <default-branch>
+          ref: main
 
       - name: Harness Code SAST
         id: sto-shiftleftsast-sast
